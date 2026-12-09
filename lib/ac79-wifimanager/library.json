@@ -1,0 +1,9 @@
+{
+  "name": "ac79-wifimanager",
+  "version": "1.0.0",
+  "description": "ESP32 WiFiManager-style captive portal & Preferences credential manager built on WiFi + WebServer + Preferences.",
+  "license": "MIT",
+  "build": {
+    "srcDir": "src"
+  }
+}

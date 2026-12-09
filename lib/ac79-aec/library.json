@@ -1,0 +1,9 @@
+{
+  "name": "ac79-aec",
+  "version": "1.0.0",
+  "description": "Fixed-point Acoustic Echo Canceller (NLMS + DTD + NLP) for AC791N hardware loopback (MIC1 + AUX3).",
+  "license": "MIT",
+  "build": {
+    "srcDir": "src"
+  }
+}

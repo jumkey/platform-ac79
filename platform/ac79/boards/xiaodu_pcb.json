@@ -1,0 +1,35 @@
+{
+  "build": {
+    "board_src": "board_xiaodu.c",
+    "chip": "ac7911ba",
+    "chip_key": "0x14fa",
+    "core": "ac79",
+    "f_cpu": "320000000L",
+    "hwids": [
+      [
+        "0x4C4A",
+        "0x4156"
+      ],
+      [
+        "0x4C4A",
+        "0x4157"
+      ]
+    ],
+    "ldscript": "board/bank2_xip.ld",
+    "mcu": "ac791n",
+    "variant": "xiaodu_pcb",
+    "xip_base": "0x02000120"
+  },
+  "frameworks": [
+    "arduino"
+  ],
+  "name": "Xiaodu PCB (AC791N / WL82 Bank 2)",
+  "upload": {
+    "maximum_ram_size": 507264,
+    "maximum_size": 4952064,
+    "offset_address": "0x346000",
+    "protocol": "cdc"
+  },
+  "url": "https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK",
+  "vendor": "JieLi"
+}

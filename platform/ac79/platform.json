@@ -1,0 +1,16 @@
+{
+  "name": "ac79",
+  "title": "JieLi AC791N (WL82)",
+  "description": "Open-source FreeRTOS + Arduino-style C/C++ platform for JieLi AC791N (WL82 Bank 2)",
+  "license": "MIT",
+  "engines": {
+    "platformio": "^6"
+  },
+  "version": "0.2.0",
+  "frameworks": {
+    "arduino": {
+      "script": "builder/frameworks/arduino.py"
+    }
+  },
+  "packages": {}
+}

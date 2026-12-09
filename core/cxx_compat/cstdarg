@@ -1,0 +1,10 @@
+#ifndef AC79_CXX_CSTDARG
+#define AC79_CXX_CSTDARG
+
+#include <stdarg.h>
+
+namespace std {
+using ::va_list;
+} // namespace std
+
+#endif /* AC79_CXX_CSTDARG */

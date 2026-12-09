@@ -1,0 +1,6 @@
+#ifndef AC79_CXX_CLIMITS
+#define AC79_CXX_CLIMITS
+
+#include <limits.h>
+
+#endif /* AC79_CXX_CLIMITS */

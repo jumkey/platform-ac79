@@ -1,0 +1,9 @@
+{
+  "name": "ac79-websocket",
+  "version": "1.0.0",
+  "description": "Standalone RFC 6455 WebSocket client (ws:// and wss://) over Arduino Client/WiFiClientSecure.",
+  "license": "MIT",
+  "build": {
+    "srcDir": "src"
+  }
+}

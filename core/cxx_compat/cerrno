@@ -1,0 +1,6 @@
+#ifndef AC79_CXX_CERRNO
+#define AC79_CXX_CERRNO
+
+#include <errno.h>
+
+#endif /* AC79_CXX_CERRNO */

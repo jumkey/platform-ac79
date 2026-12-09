@@ -1,0 +1,9 @@
+{
+  "name": "ac79-kws",
+  "version": "1.0.0",
+  "description": "Zero-dependency fixed-point offline Wake Word / KWS framework (20-band Log-Mel/MFCC frontend + pluggable KwsBackend + built-in DTW template backend) for AC791N / WL82",
+  "keywords": "kws, wakeword, mfcc, dtw, audio, dsp, ac79",
+  "license": "BSD-3-Clause",
+  "frameworks": "arduino",
+  "platforms": "ac79"
+}

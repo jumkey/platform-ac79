@@ -1,0 +1,22 @@
+#ifndef AC79_CXX_CSTDLIB
+#define AC79_CXX_CSTDLIB
+
+#include <stdlib.h>
+
+namespace std {
+using ::abs;
+using ::atoi;
+using ::atol;
+using ::calloc;
+using ::free;
+using ::labs;
+using ::malloc;
+using ::realloc;
+using ::strtod;
+using ::strtol;
+using ::strtoll;
+using ::strtoul;
+using ::strtoull;
+} // namespace std
+
+#endif /* AC79_CXX_CSTDLIB */

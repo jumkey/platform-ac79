@@ -1,0 +1,136 @@
+{
+  "families": {
+    "ac791n": {
+      "mcu": "ac791n",
+      "mcpu": "r3",
+      "f_cpu": "320000000L",
+      "sram_origin": "0x01c00000",
+      "sram_size": 523776,
+      "sdram_origin": "0x04000000",
+      "sd_bits": 4,
+      "fusb": 1
+    }
+  },
+  "chips": {
+    "ac7911b0": {
+      "family": "ac791n",
+      "package": "QFN48",
+      "io_count": 23,
+      "sdram_size": 0,
+      "internal_flash_size": 0,
+      "features": {
+        "husb": 0,
+        "dvp_bits": 0,
+        "rgb_bits": 0,
+        "audio_in": 4,
+        "dac": 1,
+        "rtc_osc": false
+      }
+    },
+    "ac7911ba": {
+      "family": "ac791n",
+      "package": "QFN48",
+      "io_count": 23,
+      "sdram_size": 2097152,
+      "internal_flash_size": 0,
+      "features": {
+        "husb": 0,
+        "dvp_bits": 8,
+        "rgb_bits": 0,
+        "audio_in": 2,
+        "dac": 1,
+        "rtc_osc": false
+      }
+    },
+    "ac7911bb": {
+      "family": "ac791n",
+      "package": "QFN48",
+      "io_count": 23,
+      "sdram_size": 8388608,
+      "internal_flash_size": 0,
+      "features": {
+        "husb": 0,
+        "dvp_bits": 8,
+        "rgb_bits": 0,
+        "audio_in": 2,
+        "dac": 1,
+        "rtc_osc": false
+      }
+    },
+    "ac7911b8": {
+      "family": "ac791n",
+      "package": "QFN48",
+      "io_count": 26,
+      "sdram_size": 0,
+      "internal_flash_size": 1048576,
+      "features": {
+        "husb": 1,
+        "dvp_bits": 8,
+        "rgb_bits": 0,
+        "audio_in": 2,
+        "dac": 1,
+        "rtc_osc": false
+      }
+    },
+    "ac7912ab": {
+      "family": "ac791n",
+      "package": "QFN68",
+      "io_count": 40,
+      "sdram_size": 8388608,
+      "internal_flash_size": 0,
+      "features": {
+        "husb": 1,
+        "dvp_bits": 8,
+        "rgb_bits": 8,
+        "audio_in": 2,
+        "dac": 2,
+        "rtc_osc": true
+      }
+    },
+    "ac7913a0": {
+      "family": "ac791n",
+      "package": "QFN40",
+      "io_count": 13,
+      "sdram_size": 0,
+      "internal_flash_size": 0,
+      "features": {
+        "husb": 0,
+        "dvp_bits": 0,
+        "rgb_bits": 0,
+        "audio_in": 3,
+        "dac": 2,
+        "rtc_osc": false
+      }
+    },
+    "ac7913a6": {
+      "family": "ac791n",
+      "package": "QFN40",
+      "io_count": 16,
+      "sdram_size": 0,
+      "internal_flash_size": 2097152,
+      "features": {
+        "husb": 1,
+        "dvp_bits": 0,
+        "rgb_bits": 0,
+        "audio_in": 3,
+        "dac": 2,
+        "rtc_osc": false
+      }
+    },
+    "ac7916ab": {
+      "family": "ac791n",
+      "package": "QFN76",
+      "io_count": 45,
+      "sdram_size": 8388608,
+      "internal_flash_size": 0,
+      "features": {
+        "husb": 1,
+        "dvp_bits": 8,
+        "rgb_bits": 8,
+        "audio_in": 2,
+        "dac": 2,
+        "rtc_osc": true
+      }
+    }
+  }
+}

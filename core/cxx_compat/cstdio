@@ -1,0 +1,20 @@
+#ifndef AC79_CXX_CSTDIO
+#define AC79_CXX_CSTDIO
+
+#include <stddef.h>
+#include <stdarg.h>
+
+extern "C" {
+int snprintf(char *buf, size_t size, const char *fmt, ...);
+int vsnprintf(char *buf, size_t size, const char *fmt, va_list ap);
+int sprintf(char *buf, const char *fmt, ...);
+}
+
+namespace std {
+using ::size_t;
+using ::snprintf;
+using ::sprintf;
+using ::vsnprintf;
+} // namespace std
+
+#endif /* AC79_CXX_CSTDIO */

@@ -1,0 +1,9 @@
+{
+  "name": "ac79-opus",
+  "version": "1.0.0",
+  "description": "Fixed-point libopus (BSD-3-Clause) C++ wrapper for AC79 voice applications.",
+  "license": "BSD-3-Clause",
+  "build": {
+    "srcDir": "src"
+  }
+}

@@ -1,0 +1,59 @@
+#ifndef AC79_CXX_CMATH
+#define AC79_CXX_CMATH
+
+#include <math.h>
+
+#ifdef isnan
+#undef isnan
+#endif
+#ifdef isinf
+#undef isinf
+#endif
+#ifdef isfinite
+#undef isfinite
+#endif
+#ifdef signbit
+#undef signbit
+#endif
+
+namespace std {
+using ::ceil;
+using ::cos;
+using ::fabs;
+using ::floor;
+using ::fmod;
+using ::frexp;
+using ::ldexp;
+using ::log10;
+using ::modf;
+using ::pow;
+using ::round;
+using ::sin;
+using ::sqrt;
+
+template <typename T>
+inline bool isnan(T x)
+{
+    return __builtin_isnan(x) != 0;
+}
+
+template <typename T>
+inline bool isinf(T x)
+{
+    return __builtin_isinf(x) != 0;
+}
+
+template <typename T>
+inline bool isfinite(T x)
+{
+    return __builtin_isfinite(x) != 0;
+}
+
+template <typename T>
+inline bool signbit(T x)
+{
+    return __builtin_signbit(x) != 0;
+}
+} // namespace std
+
+#endif /* AC79_CXX_CMATH */

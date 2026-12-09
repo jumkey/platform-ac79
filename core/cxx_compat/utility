@@ -1,0 +1,56 @@
+#ifndef AC79_CXX_UTILITY
+#define AC79_CXX_UTILITY
+
+#include <type_traits>
+
+namespace std {
+
+template <typename T>
+constexpr typename remove_reference<T>::type &&move(T &&t) noexcept
+{
+    return static_cast<typename remove_reference<T>::type &&>(t);
+}
+
+template <typename T>
+constexpr T &&forward(typename remove_reference<T>::type &t) noexcept
+{
+    return static_cast<T &&>(t);
+}
+
+template <typename T>
+constexpr T &&forward(typename remove_reference<T>::type &&t) noexcept
+{
+    static_assert(!is_lvalue_reference<T>::value, "invalid rvalue forward");
+    return static_cast<T &&>(t);
+}
+
+template <typename T>
+inline void swap(T &a, T &b) noexcept
+{
+    T tmp = std::move(a);
+    a = std::move(b);
+    b = std::move(tmp);
+}
+
+template <typename T1, typename T2>
+struct pair {
+    typedef T1 first_type;
+    typedef T2 second_type;
+    T1 first;
+    T2 second;
+
+    constexpr pair() : first(), second() {}
+    constexpr pair(const T1 &a, const T2 &b) : first(a), second(b) {}
+    template <typename U1, typename U2>
+    constexpr pair(U1 &&a, U2 &&b) : first(std::forward<U1>(a)), second(std::forward<U2>(b)) {}
+};
+
+template <typename T1, typename T2>
+constexpr pair<typename decay<T1>::type, typename decay<T2>::type> make_pair(T1 &&a, T2 &&b)
+{
+    return pair<typename decay<T1>::type, typename decay<T2>::type>(std::forward<T1>(a), std::forward<T2>(b));
+}
+
+} // namespace std
+
+#endif /* AC79_CXX_UTILITY */
