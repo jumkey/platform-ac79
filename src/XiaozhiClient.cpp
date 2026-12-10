@@ -99,6 +99,23 @@ void XiaozhiClient::setVolume(uint16_t volume)
     Audio.setVolume(volume_);
 }
 
+uint8_t XiaozhiClient::volumePercent(void) const
+{
+    uint32_t pct = ((uint32_t)volume_ * 100U + 8192U) / 16384U;
+    return (pct > 100U) ? 100U : (uint8_t)pct;
+}
+
+void XiaozhiClient::setVolumePercent(int percent)
+{
+    if (percent < 0) {
+        percent = 0;
+    } else if (percent > 100) {
+        percent = 100;
+    }
+    uint16_t raw = (uint16_t)(((uint32_t)percent * 16384U + 50U) / 100U);
+    setVolume(raw);
+}
+
 uint16_t XiaozhiClient::cycleVolume(void)
 {
     size_t n = sizeof(kVolumeLevels) / sizeof(kVolumeLevels[0]);
@@ -305,6 +322,8 @@ bool XiaozhiClient::connect(void)
     hello["type"] = "hello";
     hello["version"] = 1;
     hello["transport"] = "websocket";
+    JsonObject feat = hello["features"].to<JsonObject>();
+    feat["mcp"] = true;
     JsonObject ap = hello["audio_params"].to<JsonObject>();
     ap["format"] = "opus";
     ap["sample_rate"] = 16000;
@@ -506,6 +525,86 @@ void XiaozhiClient::toggleTalk(void)
     }
 }
 
+static void build_mcp_device_status_json(const XiaozhiClient &xz, String &out)
+{
+    uint16_t vbat_raw = 0U;
+    uint32_t vbat_mv = Power.batteryMillivolts(&vbat_raw);
+    char ip_buf[20] = {0};
+    (void)WiFi.localIP(ip_buf, sizeof(ip_buf));
+
+    JsonDocument st;
+    JsonObject spk = st["audio_speaker"].to<JsonObject>();
+    spk["volume"] = xz.volumePercent();
+
+    JsonObject bat = st["battery"].to<JsonObject>();
+    bat["level"] = Power.batteryPercent();
+    bat["voltage_mv"] = vbat_mv;
+    bat["charging"] = Power.isCharging();
+
+    st["listen_mode"] = xz.listenModeName();
+    st["state"] = xz.stateName();
+    st["free_heap"] = Power.freeHeap();
+
+    JsonObject net = st["network"].to<JsonObject>();
+    net["type"] = "wifi";
+    net["ssid"] = WiFi.SSID();
+    net["rssi"] = WiFi.RSSI();
+    net["ip"] = ip_buf;
+
+    out = "";
+    serializeJson(st, out);
+}
+
+static void populate_mcp_tools(JsonArray tools)
+{
+    {
+        JsonObject t = tools.add<JsonObject>();
+        t["name"] = "self.get_device_status";
+        t["description"] = "Get real-time device status including audio speaker volume (0-100), battery level and charging state, listen mode (realtime/auto/manual), Wi-Fi info, and free heap.";
+        JsonObject schema = t["inputSchema"].to<JsonObject>();
+        schema["type"] = "object";
+        schema["properties"].to<JsonObject>();
+    }
+    {
+        JsonObject t = tools.add<JsonObject>();
+        t["name"] = "self.audio_speaker.set_volume";
+        t["description"] = "Set the volume of the audio speaker (0 to 100). If the current volume is unknown, call self.get_device_status first.";
+        JsonObject schema = t["inputSchema"].to<JsonObject>();
+        schema["type"] = "object";
+        JsonObject props = schema["properties"].to<JsonObject>();
+        JsonObject vol = props["volume"].to<JsonObject>();
+        vol["type"] = "integer";
+        vol["minimum"] = 0;
+        vol["maximum"] = 100;
+        JsonArray req = schema["required"].to<JsonArray>();
+        req.add("volume");
+    }
+    {
+        JsonObject t = tools.add<JsonObject>();
+        t["name"] = "self.battery.get_status";
+        t["description"] = "Get the device battery percentage (0-100), voltage in millivolts, and charging state.";
+        JsonObject schema = t["inputSchema"].to<JsonObject>();
+        schema["type"] = "object";
+        schema["properties"].to<JsonObject>();
+    }
+    {
+        JsonObject t = tools.add<JsonObject>();
+        t["name"] = "self.audio.set_listen_mode";
+        t["description"] = "Switch the voice assistant listening mode: 'realtime' (full-duplex AEC barge-in), 'auto' (continuous multi-turn), or 'manual' (button or wake word per turn).";
+        JsonObject schema = t["inputSchema"].to<JsonObject>();
+        schema["type"] = "object";
+        JsonObject props = schema["properties"].to<JsonObject>();
+        JsonObject mode = props["mode"].to<JsonObject>();
+        mode["type"] = "string";
+        JsonArray en = mode["enum"].to<JsonArray>();
+        en.add("realtime");
+        en.add("auto");
+        en.add("manual");
+        JsonArray req = schema["required"].to<JsonArray>();
+        req.add("mode");
+    }
+}
+
 void XiaozhiClient::handleTextMessage(const char *json, size_t len)
 {
     (void)len;
@@ -576,6 +675,135 @@ void XiaozhiClient::handleTextMessage(const char *json, size_t len)
             tts_eof_ = true;
             Serial.printf("[XZ][TTS] stop ms=%u\n", (unsigned)millis());
         }
+        return;
+    }
+
+    if (std::strcmp(type, "mcp") == 0) {
+        JsonVariantConst payload = doc["payload"];
+        if (!payload.is<JsonObjectConst>()) {
+            Serial.println("[MCP] RX missing payload object");
+            return;
+        }
+        const char *method = payload["method"] | "";
+        if (method[0] == '\0') {
+            return;
+        }
+        JsonVariantConst id = payload["id"];
+        if (id.isNull() || std::strncmp(method, "notifications/", 14) == 0) {
+            Serial.printf("[MCP] notify %s\n", method);
+            return;
+        }
+
+        JsonDocument resp;
+        if (session_id_[0] != '\0') {
+            resp["session_id"] = session_id_;
+        }
+        resp["type"] = "mcp";
+        JsonObject rp = resp["payload"].to<JsonObject>();
+        rp["jsonrpc"] = "2.0";
+        rp["id"].set(id);
+
+        if (std::strcmp(method, "initialize") == 0) {
+            JsonObject res = rp["result"].to<JsonObject>();
+            res["protocolVersion"] = "2024-11-05";
+            JsonObject caps = res["capabilities"].to<JsonObject>();
+            caps["tools"].to<JsonObject>();
+            JsonObject info = res["serverInfo"].to<JsonObject>();
+            info["name"] = "ac79-xiaodu";
+            info["version"] = "0.2.0";
+            Serial.println("[MCP] initialize -> OK");
+        } else if (std::strcmp(method, "ping") == 0) {
+            rp["result"].to<JsonObject>();
+        } else if (std::strcmp(method, "tools/list") == 0) {
+            const char *cursor = payload["params"]["cursor"] | "";
+            JsonObject res = rp["result"].to<JsonObject>();
+            JsonArray tools = res["tools"].to<JsonArray>();
+            if (cursor[0] == '\0') {
+                populate_mcp_tools(tools);
+            }
+            Serial.printf("[MCP] tools/list (cursor='%s') -> %u tools\n",
+                          cursor, (unsigned)tools.size());
+        } else if (std::strcmp(method, "tools/call") == 0) {
+            const char *tool_name = payload["params"]["name"] | "";
+            JsonVariantConst args = payload["params"]["arguments"];
+            stats_.mcp_calls++;
+
+            int err_code = 0;
+            String err_msg;
+            String result_text;
+
+            if (std::strcmp(tool_name, "self.get_device_status") == 0) {
+                build_mcp_device_status_json(*this, result_text);
+            } else if (std::strcmp(tool_name, "self.audio_speaker.set_volume") == 0) {
+                JsonVariantConst v = args["volume"];
+                if (v.isNull() || (!v.is<int>() && !v.is<float>() && !v.is<double>())) {
+                    err_code = -32602;
+                    err_msg = "Missing or invalid integer parameter: volume";
+                } else {
+                    int pct = v.as<int>();
+                    setVolumePercent(pct);
+                    JsonDocument r;
+                    r["success"] = true;
+                    r["volume"] = volumePercent();
+                    serializeJson(r, result_text);
+                }
+            } else if (std::strcmp(tool_name, "self.battery.get_status") == 0) {
+                uint16_t vbat_raw = 0U;
+                uint32_t vbat_mv = Power.batteryMillivolts(&vbat_raw);
+                JsonDocument r;
+                r["level"] = Power.batteryPercent();
+                r["voltage_mv"] = vbat_mv;
+                r["charging"] = Power.isCharging();
+                serializeJson(r, result_text);
+            } else if (std::strcmp(tool_name, "self.audio.set_listen_mode") == 0) {
+                const char *mode = args["mode"] | "";
+                if (std::strcmp(mode, "realtime") == 0) {
+                    setListenMode(XZ_MODE_REALTIME);
+                } else if (std::strcmp(mode, "auto") == 0) {
+                    setListenMode(XZ_MODE_AUTO);
+                } else if (std::strcmp(mode, "manual") == 0) {
+                    setListenMode(XZ_MODE_MANUAL);
+                } else {
+                    err_code = -32602;
+                    err_msg = "Invalid mode: expected realtime, auto, or manual";
+                }
+                if (err_code == 0) {
+                    JsonDocument r;
+                    r["success"] = true;
+                    r["mode"] = listenModeName();
+                    serializeJson(r, result_text);
+                }
+            } else {
+                err_code = -32601;
+                err_msg = String("Unknown tool: ") + tool_name;
+            }
+
+            if (err_code != 0) {
+                JsonObject err_obj = rp["error"].to<JsonObject>();
+                err_obj["code"] = err_code;
+                err_obj["message"] = err_msg;
+                Serial.printf("[MCP] tools/call %s -> ERR(%d): %s\n",
+                              tool_name, err_code, err_msg.c_str());
+            } else {
+                JsonObject res = rp["result"].to<JsonObject>();
+                JsonArray content = res["content"].to<JsonArray>();
+                JsonObject item = content.add<JsonObject>();
+                item["type"] = "text";
+                item["text"] = result_text;
+                res["isError"] = false;
+                Serial.printf("[MCP] tools/call %s -> %s\n",
+                              tool_name, result_text.c_str());
+            }
+        } else {
+            JsonObject err_obj = rp["error"].to<JsonObject>();
+            err_obj["code"] = -32601;
+            err_obj["message"] = String("Method not found: ") + method;
+            Serial.printf("[MCP] unknown method '%s' -> -32601\n", method);
+        }
+
+        String out;
+        serializeJson(resp, out);
+        (void)sendJson(out);
         return;
     }
 

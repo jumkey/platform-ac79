@@ -129,7 +129,7 @@ static void print_status(void)
     ButtonId key = Button.current(&key_raw);
     const XiaozhiStats &st = s_xiaozhi.stats();
 
-    Serial.printf("[STATUS] vbat=%umV(%u%%) chg=%d key=%s(%u) free=%u xz=%s ws=%d mode=%s sr=%u vol=%u kws=%u tx=%u rx=%u",
+    Serial.printf("[STATUS] vbat=%umV(%u%%) chg=%d key=%s(%u) free=%u xz=%s ws=%d mode=%s sr=%u vol=%u(%u%%) kws=%u mcp=%u tx=%u rx=%u",
                   (unsigned)vbat_mv,
                   (unsigned)Power.batteryPercent(),
                   Power.isCharging() ? 1 : 0,
@@ -140,7 +140,9 @@ static void print_status(void)
                   s_xiaozhi.listenModeName(),
                   (unsigned)s_xiaozhi.serverSampleRate(),
                   (unsigned)s_xiaozhi.volume(),
+                  (unsigned)s_xiaozhi.volumePercent(),
                   (unsigned)s_kws.dtw().templateCount(),
+                  (unsigned)st.mcp_calls,
                   (unsigned)st.tx_frames,
                   (unsigned)st.rx_frames);
     if (WiFi.isConnected()) {

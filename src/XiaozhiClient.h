@@ -30,6 +30,7 @@ struct XiaozhiStats {
     uint32_t rx_drops;
     uint32_t ota_ok;
     uint32_t ws_connects;
+    uint32_t mcp_calls;
 };
 
 /**
@@ -65,6 +66,8 @@ public:
 
     void setVolume(uint16_t volume);
     uint16_t volume(void) const { return volume_; }
+    uint8_t volumePercent(void) const;
+    void setVolumePercent(int percent);
     uint16_t cycleVolume(void);
 
     void setWakeWordEngine(WakeWordEngine *kws);
@@ -135,7 +138,7 @@ private:
 
     uint32_t last_ws_activity_ms_ = 0U;
     uint32_t last_ota_retry_ms_ = 0U;
-    uint8_t ws_rx_buf_[1536] = {0};
+    uint8_t ws_rx_buf_[2048] = {0};
     XiaozhiStats stats_ = {0};
 };
 
