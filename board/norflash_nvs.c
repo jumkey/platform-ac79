@@ -177,6 +177,24 @@ static NVS_RAM_CODE void nvs_ram_read_chunk(uint32_t abs_addr, uint8_t *sram_dst
     nvs_exit_spi0(&g);
 }
 
+static NVS_RAM_CODE void nvs_ram_read_uid(uint8_t *sram_dst, size_t len)
+{
+    nvs_flash_guard_t g;
+    nvs_enter_spi0(&g);
+
+    nvs_cs(0);
+    nvs_spi_xfer(0x4BU, 0);
+    for (int i = 0; i < 4; i++) {
+        (void)nvs_spi_xfer(0x00U, 0);
+    }
+    for (size_t i = 0U; i < len; i++) {
+        sram_dst[i] = nvs_spi_xfer(0xffU, 1);
+    }
+    nvs_cs(1);
+
+    nvs_exit_spi0(&g);
+}
+
 static NVS_RAM_CODE void nvs_ram_erase_sector(uint32_t abs_addr)
 {
     nvs_flash_guard_t g;
@@ -336,4 +354,23 @@ int norflash_fs_write(uint32_t offset, const void *buf, size_t len)
 {
     return norflash_region_write((uint32_t)NORFLASH_FS_BASE, (uint32_t)NORFLASH_FS_SIZE,
                                  offset, buf, len);
+}
+
+int norflash_read_reserved(uint32_t offset, void *buf, size_t len)
+{
+    return norflash_region_read((uint32_t)NORFLASH_RESERVED_BASE, (uint32_t)NORFLASH_RESERVED_SIZE,
+                                offset, buf, len);
+}
+
+int norflash_read_uid(uint8_t uid[16])
+{
+    if (uid == NULL) {
+        return -1;
+    }
+    int locked = norflash_lock_scheduler();
+    void (* volatile fn)(uint8_t *, size_t) = nvs_ram_read_uid;
+    fn(s_nvs_sram_buf, 16U);
+    memcpy(uid, s_nvs_sram_buf, 16U);
+    norflash_unlock_scheduler(locked);
+    return 0;
 }

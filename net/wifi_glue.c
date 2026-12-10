@@ -3,6 +3,9 @@
 #include "wl82_regs.h"
 #include "board.h"
 #include "board_xiaodu.h"
+#include "norflash_nvs.h"
+#include "mbedtls_port.h"
+#include "mbedtls/sha256.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -481,65 +484,217 @@ const unsigned long wl_rfd_ram_lut[256][2] = {
     /* 255 */ { 0x00000078UL, 0xD7E3687aUL },
 };
 
-static const char WL_STA_INI[] =
-    "Default\n"
-    "MacAddress=02:11:22:33:44:55\n"
-    "CountryRegion=1\n"
-    "CountryRegionABand=0\n"
-    "CountryCode=CN\n"
-    "ChannelGeography=1\n"
-    "SSID=DEFAULT_CONNECT_SSID\n"
-    "NetworkType=Infra\n"
-    "WirelessMode=9\n"
-    "Channel=1\n"
-    "BeaconPeriod=100\n"
-    "TxPower=100\n"
-    "BGProtection=0\n"
-    "TxPreamble=1\n"
-    "RTSThreshold=2347\n"
-    "FragThreshold=2346\n"
-    "TxBurst=0\n"
-    "PktAggregate=0\n"
-    "WmmCapable=1\n"
-    "AckPolicy=0;0;0;0\n"
-    "AuthMode=OPEN\n"
-    "EncrypType=NONE\n"
-    "WPAPSK=\n"
-    "DefaultKeyID=1\n"
-    "PSMode=CAM\n"
-    "AutoRoaming=0\n"
-    "RoamThreshold=70\n"
-    "APSDCapable=1\n"
-    "APSDAC=0;0;0;0\n"
-    "HT_RDG=1\n"
-    "HT_EXTCHA=0\n"
-    "HT_OpMode=0\n"
-    "HT_MpduDensity=4\n"
-    "HT_BW=0\n"
-    "HT_BADecline=0\n"
-    "HT_AutoBA=1\n"
-    "HT_AMSDU=0\n"
-    "HT_BAWinSize=64\n"
-    "HT_GI=0\n"
-    "HT_MCS=33\n"
-    "HT_MIMOPSMode=3\n"
-    "HT_DisallowTKIP=1\n"
-    "HT_STBC=0\n"
-    "BeaconLostTime=16\n"
-    "FtSupport=0\n"
-    "RadioOn=1\n"
-    "PMFMFPC=0\n"
-    "PMFMFPR=0\n"
-    "PMFSHA256=0\n";
+/*------------------- Unique Device MAC Resolution -------------------*/
+
+/*
+ * Official SDK factory MAC location in the last 4 KiB reserved Flash sector:
+ *   8 MiB - 256 + 0x40 = 0x7FFF40 -> offset 0x1F40 inside NORFLASH_RESERVED_BASE (0x7FE000).
+ * Layout: 6-byte MAC + 2-byte CRC16.
+ */
+#define FACTORY_MAC_RESERVED_OFFSET 0x00001F40UL
+
+/*
+ * Dedicated NVS sector for Tier-3 random MAC fallback (emulator / blank Flash UID).
+ * Preferences uses sectors 0..1 (0x0000..0x1FFF); the last NVS sector (0xD000) is unused.
+ */
+#define NVS_MAC_SECTOR_OFFSET       (NORFLASH_NVS_SIZE - NORFLASH_NVS_SECTOR_SIZE)
+#define NVS_MAC_MAGIC               0x3143414DUL /* "MAC1" */
+
+typedef struct __attribute__((packed)) {
+    uint32_t magic;
+    uint8_t  mac[6];
+    uint16_t crc16;
+    uint32_t reserved;
+} nvs_mac_record_t;
+
+static uint8_t s_device_mac[6];
+static int s_device_mac_ready = 0;
+static const char *s_device_mac_source = "none";
+
+static int mac_is_valid_unicast(const uint8_t mac[6])
+{
+    if ((mac[0] & 0x01U) != 0U) {
+        return 0;
+    }
+    uint8_t all_or = 0U;
+    uint8_t all_and = 0xFFU;
+    for (int i = 0; i < 6; i++) {
+        all_or |= mac[i];
+        all_and &= mac[i];
+    }
+    return (all_or != 0U && all_and != 0xFFU) ? 1 : 0;
+}
+
+static int uid_is_valid(const uint8_t uid[16])
+{
+    for (int i = 1; i < 16; i++) {
+        if (uid[i] != uid[0]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void resolve_device_mac_once(void)
+{
+    if (s_device_mac_ready) {
+        return;
+    }
+
+    /* Tier 1: Factory-programmed MAC + CRC16 in Flash reserved region (0x7FFF40). */
+    uint8_t raw[8];
+    if (norflash_read_reserved(FACTORY_MAC_RESERVED_OFFSET, raw, sizeof(raw)) == 0 &&
+        mac_is_valid_unicast(raw)) {
+        uint16_t calc = CRC16(raw, 6U);
+        uint16_t crc_be = (uint16_t)(((uint16_t)raw[6] << 8) | raw[7]);
+        uint16_t crc_le = (uint16_t)(((uint16_t)raw[7] << 8) | raw[6]);
+        if (calc == crc_be || calc == crc_le) {
+            memcpy(s_device_mac, raw, 6U);
+            s_device_mac_source = "factory_flash";
+            s_device_mac_ready = 1;
+            goto done;
+        }
+    }
+
+    /* Tier 2: Deterministic locally-administered MAC from SPI NOR 16-byte hardware UID. */
+    uint8_t uid[16];
+    if (norflash_read_uid(uid) == 0 && uid_is_valid(uid)) {
+        static const uint8_t kDomain[12] = {
+            'A', 'C', '7', '9', '-', 'M', 'A', 'C', '-', 'V', '1', ':'
+        };
+        uint8_t msg[sizeof(kDomain) + sizeof(uid)];
+        uint8_t digest[32];
+        memcpy(msg, kDomain, sizeof(kDomain));
+        memcpy(msg + sizeof(kDomain), uid, sizeof(uid));
+        if (mbedtls_sha256_ret(msg, sizeof(msg), digest, 0) == 0) {
+            memcpy(s_device_mac, digest, 6U);
+            s_device_mac[0] = (uint8_t)((s_device_mac[0] & 0xFEU) | 0x02U);
+            if (mac_is_valid_unicast(s_device_mac)) {
+                s_device_mac_source = "flash_uid";
+                s_device_mac_ready = 1;
+                goto done;
+            }
+        }
+    }
+
+    /* Tier 3: NVS-persisted random MAC fallback (e.g. emulator or Flash without 0x4B UID). */
+    nvs_mac_record_t rec;
+    if (norflash_nvs_read(NVS_MAC_SECTOR_OFFSET, &rec, sizeof(rec)) == 0 &&
+        rec.magic == NVS_MAC_MAGIC &&
+        mac_is_valid_unicast(rec.mac) &&
+        rec.crc16 == CRC16(rec.mac, 6U)) {
+        memcpy(s_device_mac, rec.mac, 6U);
+        s_device_mac_source = "nvs_cached";
+        s_device_mac_ready = 1;
+        goto done;
+    }
+
+    do {
+        ac79_random_bytes(s_device_mac, 6U);
+        s_device_mac[0] = (uint8_t)((s_device_mac[0] & 0xFEU) | 0x02U);
+    } while (!mac_is_valid_unicast(s_device_mac));
+
+    rec.magic = NVS_MAC_MAGIC;
+    memcpy(rec.mac, s_device_mac, 6U);
+    rec.crc16 = CRC16(rec.mac, 6U);
+    rec.reserved = 0U;
+    if (norflash_nvs_erase_sector(NVS_MAC_SECTOR_OFFSET) == 0) {
+        (void)norflash_nvs_write(NVS_MAC_SECTOR_OFFSET, &rec, sizeof(rec));
+    }
+    s_device_mac_source = "nvs_rand";
+    s_device_mac_ready = 1;
+
+done:
+    board_printf("[MAC] %02X:%02X:%02X:%02X:%02X:%02X (src=%s)\n",
+                 s_device_mac[0], s_device_mac[1], s_device_mac[2],
+                 s_device_mac[3], s_device_mac[4], s_device_mac[5],
+                 s_device_mac_source);
+}
+
+void ac79_get_device_mac(uint8_t out_mac[6])
+{
+    resolve_device_mac_once();
+    if (out_mac != NULL) {
+        memcpy(out_mac, s_device_mac, 6U);
+    }
+}
+
+const char *ac79_get_device_mac_source(void)
+{
+    resolve_device_mac_once();
+    return s_device_mac_source;
+}
+
+static char s_wl_sta_ini[1536];
+
+static void format_wl_sta_ini(void)
+{
+    uint8_t mac[6];
+    ac79_get_device_mac(mac);
+    snprintf(s_wl_sta_ini, sizeof(s_wl_sta_ini),
+             "Default\n"
+             "MacAddress=%02x:%02x:%02x:%02x:%02x:%02x\n"
+             "CountryRegion=1\n"
+             "CountryRegionABand=0\n"
+             "CountryCode=CN\n"
+             "ChannelGeography=1\n"
+             "SSID=DEFAULT_CONNECT_SSID\n"
+             "NetworkType=Infra\n"
+             "WirelessMode=9\n"
+             "Channel=1\n"
+             "BeaconPeriod=100\n"
+             "TxPower=100\n"
+             "BGProtection=0\n"
+             "TxPreamble=1\n"
+             "RTSThreshold=2347\n"
+             "FragThreshold=2346\n"
+             "TxBurst=0\n"
+             "PktAggregate=0\n"
+             "WmmCapable=1\n"
+             "AckPolicy=0;0;0;0\n"
+             "AuthMode=OPEN\n"
+             "EncrypType=NONE\n"
+             "WPAPSK=\n"
+             "DefaultKeyID=1\n"
+             "PSMode=CAM\n"
+             "AutoRoaming=0\n"
+             "RoamThreshold=70\n"
+             "APSDCapable=1\n"
+             "APSDAC=0;0;0;0\n"
+             "HT_RDG=1\n"
+             "HT_EXTCHA=0\n"
+             "HT_OpMode=0\n"
+             "HT_MpduDensity=4\n"
+             "HT_BW=0\n"
+             "HT_BADecline=0\n"
+             "HT_AutoBA=1\n"
+             "HT_AMSDU=0\n"
+             "HT_BAWinSize=64\n"
+             "HT_GI=0\n"
+             "HT_MCS=33\n"
+             "HT_MIMOPSMode=3\n"
+             "HT_DisallowTKIP=1\n"
+             "HT_STBC=0\n"
+             "BeaconLostTime=16\n"
+             "FtSupport=0\n"
+             "RadioOn=1\n"
+             "PMFMFPC=0\n"
+             "PMFMFPR=0\n"
+             "PMFSHA256=0\n",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+}
 
 const char *GET_WL_STA_DAT(void)
 {
-    return WL_STA_INI;
+    if (s_wl_sta_ini[0] == '\0') {
+        format_wl_sta_ini();
+    }
+    return s_wl_sta_ini;
 }
 
 int GET_WL_STA_DAT_LEN(void)
 {
-    return (int)sizeof(WL_STA_INI) - 1;
+    return (int)strlen(GET_WL_STA_DAT());
 }
 
 static char s_wl_ap_ini[2048];
@@ -548,9 +703,11 @@ static int s_wl_ap_channel = 6;
 static void format_wl_ap_ini(const char *ssid, const char *auth_mode,
                              const char *encryp_type, const char *psk)
 {
+    uint8_t mac[6];
+    ac79_get_device_mac(mac);
     snprintf(s_wl_ap_ini, sizeof(s_wl_ap_ini),
              "Default\n"
-             "MacAddress=02:11:22:33:44:55\n"
+             "MacAddress=%02x:%02x:%02x:%02x:%02x:%02x\n"
              "CountryRegion=1\n"
              "CountryRegionABand=0\n"
              "CountryCode=CN\n"
@@ -625,6 +782,7 @@ static void format_wl_ap_ini(const char *ssid, const char *auth_mode,
              "PMFMFPC=0\n"
              "PMFMFPR=0\n"
              "PMFSHA256=0\n",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
              ssid, s_wl_ap_channel, auth_mode, encryp_type, psk);
 }
 

@@ -21,6 +21,9 @@ void board_reboot_to_bootloader(void);
 void board_panic_loop(void) __attribute__((noreturn));
 void board_enable_dcdc14(void);
 
+void ac79_get_device_mac(uint8_t out_mac[6]);
+const char *ac79_get_device_mac_source(void);
+
 #ifdef __cplusplus
 }
 #endif

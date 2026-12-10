@@ -8,6 +8,7 @@
 #include "XiaozhiClient.h"
 #include "ac79_copex.h"
 #include "audio_codec.h"
+#include "board.h"
 #include "board_xiaodu.h"
 #include "mbedtls_port.h"
 
@@ -1378,7 +1379,7 @@ void setup(void)
 
     s_wm.setConnectTimeout(30000U);
     if (s_wm.autoConnect("AC79-Xiaodu-Setup", nullptr, WIFI_TEST_SSID, WIFI_TEST_PWD, false)) {
-        Serial.printf("[WIFI] MAC=%s ip=", WiFi.macAddress().c_str());
+        Serial.printf("[WIFI] MAC=%s (src=%s) ip=", WiFi.macAddress().c_str(), ac79_get_device_mac_source());
         Serial.print(WiFi.localIP());
         Serial.print(" gw=");
         Serial.print(WiFi.gatewayIP());

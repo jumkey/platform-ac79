@@ -1,5 +1,6 @@
 #include "WiFi.h"
 #include "Arduino.h"
+#include "board.h"
 #include "osal.h"
 #include "wifi_netif.h"
 #include "lwip/api.h"
@@ -565,6 +566,9 @@ void WiFiClass::macAddress(uint8_t mac[6]) const
         std::memset(mac, 0, 6U);
         if (s_wifi_started) {
             wifi_get_mac(mac);
+        }
+        if ((mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5]) == 0U) {
+            ac79_get_device_mac(mac);
         }
     }
 }

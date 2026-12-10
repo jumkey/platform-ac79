@@ -25,6 +25,9 @@ extern "C" {
 #define NORFLASH_NVS_SIZE        0x0000E000UL
 #define NORFLASH_NVS_SECTOR_SIZE 4096U
 
+#define NORFLASH_RESERVED_BASE   0x007FE000UL
+#define NORFLASH_RESERVED_SIZE   0x00002000UL
+
 int norflash_nvs_read(uint32_t offset, void *buf, size_t len);
 int norflash_nvs_erase_sector(uint32_t offset);
 int norflash_nvs_write(uint32_t offset, const void *buf, size_t len);
@@ -32,6 +35,10 @@ int norflash_nvs_write(uint32_t offset, const void *buf, size_t len);
 int norflash_fs_read(uint32_t offset, void *buf, size_t len);
 int norflash_fs_erase_sector(uint32_t offset);
 int norflash_fs_write(uint32_t offset, const void *buf, size_t len);
+
+/* Read-only access to the factory reserved region (0x7FE000..0x800000) and SPI NOR 16B UID (0x4B). */
+int norflash_read_reserved(uint32_t offset, void *buf, size_t len);
+int norflash_read_uid(uint8_t uid[16]);
 
 #ifdef __cplusplus
 }
