@@ -72,6 +72,18 @@ typedef struct {
 } JL_USB_IO_TypeDef;
 
 typedef struct {
+    volatile uint32_t CON0;
+    volatile uint32_t CON1;
+    volatile uint32_t CON2;
+    volatile uint32_t CON3;
+    volatile uint32_t CON4;
+    volatile uint32_t CON5;
+    volatile uint32_t CON6;
+    volatile uint32_t CON7;
+    volatile uint32_t CON8;
+} JL_IOMAP_TypeDef;
+
+typedef struct {
     volatile uint32_t PMU_CON;
     volatile uint32_t RTC_CON;
     volatile uint32_t SPI_CON;
@@ -174,6 +186,7 @@ typedef struct {
 #define JL_PORTD                ((JL_PORT_TypeDef *)0x000500c0UL)
 #define JL_PORTH                ((JL_PORT_TypeDef *)0x000501c0UL)
 #define JL_USB_IO               ((JL_USB_IO_TypeDef *)0x00051000UL)
+#define JL_IOMAP                ((JL_IOMAP_TypeDef *)0x0005101cUL)
 
 /* Boot handoff ABI passed in r0 by boot24k_new.bin sfc_mode_boot(). */
 struct flash_head {

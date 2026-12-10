@@ -31,6 +31,8 @@ extern "C" {
 #define IRQ_USB_SOF_IDX         8U
 #define IRQ_USB_CTRL_IDX        9U
 #define IRQ_AUDIO_IDX           13U
+#define IRQ_UART1_IDX           20U
+#define IRQ_UART2_IDX           21U
 #define IRQ_WIFI_IDX            52U
 #define IRQ_SARADC_IDX          24U
 #define IRQ_SOFT0_IDX           120U

@@ -251,3 +251,8 @@ int board_gpio_read(char port_char, uint8_t bit)
     }
     return (int)((port->IN >> bit) & 1U);
 }
+
+int board_gpio_is_safe(char port_char, uint8_t bit)
+{
+    return (resolve_safe_probe_port(port_char, bit) != NULL) ? 1 : 0;
+}

@@ -40,6 +40,7 @@ void board_gpio_set_output(char port_char, uint8_t bit, int level);
 void board_gpio_set_input(char port_char, uint8_t bit);
 void board_gpio_set_input_mode(char port_char, uint8_t bit, int pull);
 int board_gpio_read(char port_char, uint8_t bit);
+int board_gpio_is_safe(char port_char, uint8_t bit);
 
 #ifdef __cplusplus
 }
