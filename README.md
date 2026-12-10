@@ -94,20 +94,30 @@ python3 tools/build.py --flash
 | `0x7F0000 .. 0x7FE000` | 56 KiB | `Preferences` (NVS) 双扇区持久化 | `.ram_code` 安全擦写 |
 | `0x7FE000 .. 0x800000` | 8 KiB | 尾部保留区 / `key_mac` | 只读保留，严禁擦写 |
 
+## Wi-Fi 网页配网流程
+
+固件内置 `WiFiManager`、DHCP 服务端（`net/lwip_port/dhcps.c`）与本地引导 DNS（UDP `53` 端口），支持免编译网页配网并将凭据持久化至 NVS（`Preferences` 命名空间 `wifi_cfg`）：
+
+1. **自动联网优先**：设备上电后优先读取 NVS 中已保存的 Wi-Fi 凭据自动连接；未保存凭据时，若编译期通过 `PLATFORMIO_BUILD_FLAGS` 传入了默认测试凭据，则回退使用该凭据。
+2. **启动配网热点**：通过 USB CDC 串口发送 `c` 进入配网模式（超时 `180 s`），设备扫描周边热点后开启无密码热点 `AC79-Xiaodu-Setup`。
+3. **打开配网页面**：手机或电脑连接 `AC79-Xiaodu-Setup` 后由内置 DHCP 自动分配地址并引导打开配网页；若未自动弹出，手动在浏览器访问 `192.168.1.1`。
+4. **保存并联网**：在页面选择扫描到的 Wi-Fi（或手动输入 SSID）并填写密码，点击 `Save & Connect`。凭据写入 NVS 后，设备自动关闭热点切回 STA 模式连接路由器，随后自动完成 SNTP 校时并接入小智 WebSocket，后续掉电重启自动重连。
+5. **首次绑定小智激活码**：新设备首次联网向小智后台请求 OTA 时，在 USB CDC 串口监视器（115200 bps，`pio device monitor`）会打印 `[XZ] ACTIVATION REQUIRED! code=<6位激活码> msg=...`；待激活期间随时按实体键 `K11` 或串口发送 `s` 也会在 `[STATUS] ... act=<6位激活码>` 尾部显示。在小智控制台输入激活码完成绑定后，固件会自动轮询 OTA（或串口发送 `w` 立即重试）并连上 WebSocket。
+
 ## 常用交互控制
 
-- **实体按键**：`K6` 通话/打断、`K9` 循环音量、`K6+K9` 切换监听模式（`realtime` / `auto` / `manual`）、`K11` 打印运行状态。
-- **USB CDC 串口命令（115200 bps）**：`k` 触发对话、`m` 切换监听模式、`v` 调节音量、`u` 录制离线唤醒词、`a` 运行 AEC 校准/采样测试、`o` 运行 Opus 自检、`s` 打印系统状态、`b` BLE 测试、`c` 启动配网。
+- **实体按键**：`K6` 通话/停止/打断、`K9` 循环音量、`K6+K9` 切换监听模式（`realtime` / `auto` / `manual`）、`K11` 打印运行状态。
+- **USB CDC 串口命令（115200 bps）**：`k` 触发对话、`a` 打断播报、`m` 切换监听模式、`v` 调节音量、`u` 录制离线唤醒词、`x` 清空唤醒词、`p` 开关 KWS 调试日志、`c` 启动 SoftAP 配网、`w` 重连小智、`e` 运行 AEC 回路测试、`r` 麦克风回环、`o` Opus 自检、`f` LittleFS 自检、`n` SNTP 校时、`l` BLE 广播与扫描、`d` 音频寄存器诊断、`s` 打印系统状态、`b` 软复位进 Bootloader。
 
 ## 后续待办路线（Roadmap / TODO）
 
 1. **小智整机体验完善**
-   - [ ] 唯一设备 MAC：将 `net/wifi_glue.c` 默认占位 MAC `02:11:22:33:44:55` 替换为读取硬件 `key_mac` 或 NVS 唯一随机单播 MAC，支持个人账号独立绑定小智后台。
-   - [ ] 设备端 MCP 语音控制：接入小智 MCP 工具调用，支持语音调节音量、查询电量、切换监听模式与查询设备状态。
-   - [ ] 状态反馈与掉电记忆：将音量档位、默认监听模式持久化至 NVS，并完善 LED / 提示音状态指示。
+   - [x] 唯一设备 MAC：按 `factory_flash` → NOR `flash_uid` → `NVS` 三层派生唯一本地管理单播 MAC，支持个人账号独立绑定小智后台。
+   - [x] 设备端 MCP 语音控制：接入小智 MCP JSON-RPC 2.0 工具调用，支持语音调节音量、查询电量、切换监听模式与查询设备状态。
+   - [x] 状态反馈与掉电记忆：音量档位与监听模式经 1.5 s 防抖持久化至 NVS，并补全联网/音量/模式/低电量提示音反馈（小度 PCB 无板载 LED）。
 2. **免编译配网与外设收尾**
-   - [ ] SoftAP + DHCP（`WiFiManager` + `net/lwip_port/dhcps.c`）实机端到端配网验收。
-   - [ ] `HardwareSerial`（`Serial1` / `Serial2`）补全 WL82 `IOMAP` 管脚复用与可选 RX 中断队列。
+   - [x] SoftAP + DHCP（`WiFiManager` + `net/lwip_port/dhcps.c`）实机端到端网页配网验收。
+   - [ ] `HardwareSerial`（`Serial1` / `Serial2`）WL82 `IOMAP` 管脚复用与 RX 中断队列（代码已实现并编译通过，待 USB-TTL / 回环实机验收）。
 3. **算力与功耗优化**
    - [ ] `KwsFrontend` 接入 `copex` 硬件定点对数加速（`ac79_fix_ln_q24`）。
    - [ ] 为 `lib/ac79-aec` 与 `audio/opus` 单独启用 `-O2` 编译以进一步降低实时语音 CPU 占用。
