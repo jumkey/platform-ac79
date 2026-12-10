@@ -25,6 +25,13 @@
 
 static uint32_t s_boot_cnt = 0U;
 static char s_client_id[40] = {0};
+static uint16_t s_saved_volume = 12288U;
+static uint8_t s_saved_mode = (uint8_t)XZ_MODE_REALTIME;
+static uint16_t s_seen_volume = 12288U;
+static uint8_t s_seen_mode = (uint8_t)XZ_MODE_REALTIME;
+static uint32_t s_settings_dirty_ms = 0U;
+static uint32_t s_last_batt_check_ms = 0U;
+static uint32_t s_last_low_batt_warn_ms = 0U;
 static XiaozhiClient s_xiaozhi;
 static WakeWordEngine s_kws;
 static WiFiManager s_wm;
@@ -64,9 +71,117 @@ static void init_nvs_identity(void)
 
     s_boot_cnt = prefs.getUInt("boot_cnt", 0U);
     prefs.getString("client_id", s_client_id, sizeof(s_client_id));
+
+    uint32_t vol = prefs.getUInt("volume", 12288U);
+    if (vol > 16384U) {
+        vol = 12288U;
+    }
+    uint32_t mode = prefs.getUInt("listen_mode", (uint32_t)XZ_MODE_REALTIME);
+    if (mode > (uint32_t)XZ_MODE_MANUAL) {
+        mode = (uint32_t)XZ_MODE_REALTIME;
+    }
+    s_saved_volume = (uint16_t)vol;
+    s_saved_mode = (uint8_t)mode;
+    s_seen_volume = s_saved_volume;
+    s_seen_mode = s_saved_mode;
     prefs.end();
 
-    Serial.printf("[NVS] boot_cnt=%u client_id=%s\n", (unsigned)s_boot_cnt, s_client_id);
+    Serial.printf("[NVS] boot_cnt=%u client_id=%s vol=%u mode=%u\n",
+                  (unsigned)s_boot_cnt, s_client_id,
+                  (unsigned)s_saved_volume, (unsigned)s_saved_mode);
+}
+
+static void persist_settings_if_needed(bool force)
+{
+    uint16_t cur_vol = s_xiaozhi.volume();
+    uint8_t cur_mode = (uint8_t)s_xiaozhi.listenMode();
+    uint32_t now_ms = millis();
+
+    if (cur_vol != s_seen_volume || cur_mode != s_seen_mode) {
+        s_seen_volume = cur_vol;
+        s_seen_mode = cur_mode;
+        s_settings_dirty_ms = now_ms;
+    }
+    if (cur_vol == s_saved_volume && cur_mode == s_saved_mode) {
+        return;
+    }
+    if (!force) {
+        if ((uint32_t)(now_ms - s_settings_dirty_ms) < 1500U) {
+            return;
+        }
+        /* Defer Flash sector erase while TTS is actively streaming to avoid audio glitch. */
+        if (s_xiaozhi.state() == XZ_SPEAKING) {
+            return;
+        }
+    }
+
+    Preferences prefs;
+    if (!prefs.begin("xiaozhi", false)) {
+        return;
+    }
+    if (cur_vol != s_saved_volume) {
+        prefs.putUInt("volume", (uint32_t)cur_vol);
+    }
+    if (cur_mode != s_saved_mode) {
+        prefs.putUInt("listen_mode", (uint32_t)cur_mode);
+    }
+    prefs.end();
+    s_saved_volume = cur_vol;
+    s_saved_mode = cur_mode;
+    Serial.printf("[NVS] Saved settings: vol=%u(%u%%) mode=%s\n",
+                  (unsigned)s_saved_volume,
+                  (unsigned)s_xiaozhi.volumePercent(),
+                  s_xiaozhi.listenModeName());
+}
+
+static void play_volume_chime(uint16_t vol)
+{
+    uint32_t freq = 1318U;
+    if (vol <= 4096U) {
+        freq = 660U;
+    } else if (vol <= 8192U) {
+        freq = 880U;
+    } else if (vol <= 12288U) {
+        freq = 1046U;
+    }
+    s_xiaozhi.playChime(freq, 0U, 85U);
+}
+
+static void play_mode_chime(XiaozhiListenMode mode)
+{
+    switch (mode) {
+    case XZ_MODE_REALTIME:
+        s_xiaozhi.playChime(880U, 1320U, 85U);
+        break;
+    case XZ_MODE_AUTO:
+        s_xiaozhi.playChime(880U, 880U, 85U);
+        break;
+    case XZ_MODE_MANUAL:
+    default:
+        s_xiaozhi.playChime(660U, 0U, 95U);
+        break;
+    }
+}
+
+static void check_low_battery(uint32_t now_ms)
+{
+    if ((uint32_t)(now_ms - s_last_batt_check_ms) < 30000U) {
+        return;
+    }
+    s_last_batt_check_ms = now_ms;
+    if (s_xiaozhi.state() != XZ_IDLE || Power.isCharging()) {
+        return;
+    }
+    uint8_t pct = Power.batteryPercent();
+    if (pct > 15U) {
+        return;
+    }
+    if (s_last_low_batt_warn_ms == 0U || (uint32_t)(now_ms - s_last_low_batt_warn_ms) >= 300000U) {
+        s_last_low_batt_warn_ms = now_ms;
+        Serial.printf("[PWR] Low battery warning: %umV (%u%%)\n",
+                      (unsigned)Power.batteryMillivolts(), (unsigned)pct);
+        s_xiaozhi.playChime(440U, 440U, 80U);
+    }
 }
 
 static void run_opus_benchmark(void)
@@ -1375,6 +1490,8 @@ void setup(void)
     if (!s_xiaozhi.begin(s_client_id)) {
         Serial.println("[XZ] XiaozhiClient::begin failed!");
     }
+    s_xiaozhi.setVolume(s_saved_volume);
+    s_xiaozhi.setListenMode((XiaozhiListenMode)s_saved_mode);
     s_xiaozhi.setWakeWordEngine(&s_kws);
 
     s_xiaozhi.playChime(880U, 1320U, 100U);
@@ -1388,6 +1505,7 @@ void setup(void)
         Serial.print(" dns=");
         Serial.print(WiFi.dnsIP());
         Serial.printf(" rssi=%d ch=%d\n", (int)WiFi.RSSI(), (int)WiFi.channel());
+        s_xiaozhi.playChime(1046U, 1568U, 90U);
 
         run_sntp_sync();
         if (s_xiaozhi.fetchOta() && !s_xiaozhi.needsActivation()) {
@@ -1395,8 +1513,8 @@ void setup(void)
         }
     } else {
         Serial.println("[WIFI] not connected (send 'c' for SoftAP portal or pass -DWIFI_TEST_SSID=...)");
+        s_xiaozhi.playChime(523U, 392U, 90U);
     }
-
     print_status();
     Serial.println("[KEY] K6=Talk/Stop/Interrupt K9=Volume K6+K9=Mode(realtime/auto/manual) K11=Status");
     Serial.println("[CMD] k=talk a=abort m=mode v=vol u=enroll_kws x=clear_kws p=kws_log l=ble g=copex i=isa_gap j=bench z=llvm23 e=aec r=mic d=diag t=tone o=opus f=fs n=sntp c=portal w=reconnect s=status b=boot");
@@ -1417,14 +1535,16 @@ void loop(void)
             break;
         case BTN_K9: {
             uint16_t v = s_xiaozhi.cycleVolume();
-            Serial.printf("[KEY] Volume -> %u\n", (unsigned)v);
-            s_xiaozhi.playChime(1046U, 0U, 70U);
+            Serial.printf("[KEY] Volume -> %u (%u%%)\n",
+                          (unsigned)v, (unsigned)s_xiaozhi.volumePercent());
+            play_volume_chime(v);
             break;
         }
-        case BTN_K6_K9:
-            (void)s_xiaozhi.cycleListenMode();
-            s_xiaozhi.playChime(784U, 1046U, 60U);
+        case BTN_K6_K9: {
+            XiaozhiListenMode m = s_xiaozhi.cycleListenMode();
+            play_mode_chime(m);
             break;
+        }
         case BTN_K11:
             print_status();
             break;
@@ -1446,13 +1566,16 @@ void loop(void)
         case 'a':
             s_xiaozhi.abortSpeaking("serial_abort");
             break;
-        case 'm':
-            (void)s_xiaozhi.cycleListenMode();
+        case 'm': {
+            XiaozhiListenMode m = s_xiaozhi.cycleListenMode();
+            play_mode_chime(m);
             break;
+        }
         case 'v': {
             uint16_t v = s_xiaozhi.cycleVolume();
-            Serial.printf("[CMD] Volume -> %u\n", (unsigned)v);
-            s_xiaozhi.playChime(1046U, 0U, 70U);
+            Serial.printf("[CMD] Volume -> %u (%u%%)\n",
+                          (unsigned)v, (unsigned)s_xiaozhi.volumePercent());
+            play_volume_chime(v);
             break;
         }
         case 'o':
@@ -1466,6 +1589,7 @@ void loop(void)
             break;
         case 'c':
             if (s_wm.startConfigPortal("AC79-Xiaodu-Setup")) {
+                s_xiaozhi.playChime(1046U, 1568U, 90U);
                 run_sntp_sync();
                 if (s_xiaozhi.fetchOta() && !s_xiaozhi.needsActivation()) {
                     (void)s_xiaozhi.connect();
@@ -1523,6 +1647,7 @@ void loop(void)
             run_tone_silence_test();
             break;
         case 'b':
+            persist_settings_if_needed(true);
             Serial.println("[CDC] Rebooting to bootloader...");
             delay(50);
             Power.rebootToBootloader();
@@ -1534,6 +1659,8 @@ void loop(void)
     }
 
     uint32_t now_ms = millis();
+    persist_settings_if_needed(false);
+    check_low_battery(now_ms);
     if ((uint32_t)(now_ms - s_last_hb_ms) >= 10000U) {
         s_last_hb_ms = now_ms;
         Serial.printf("[HB] ms=%u free=%u xz=%s ws=%d tx=%u rx=%u\n",
