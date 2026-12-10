@@ -107,9 +107,9 @@ int32_t DtwKwsBackend::dtwDistance(const int16_t (*a)[kMfccDim], uint16_t na,
     if (na == 0U || nb == 0U) {
         return kInfCost;
     }
-    /* Reject extreme length ratio (> 1.8x) early. */
-    if ((uint32_t)na * 10U > (uint32_t)nb * 18U ||
-        (uint32_t)nb * 10U > (uint32_t)na * 18U) {
+    /* Reject extreme length ratio (> 1.5x) early. */
+    if ((uint32_t)na * 10U > (uint32_t)nb * 15U ||
+        (uint32_t)nb * 10U > (uint32_t)na * 15U) {
         return kInfCost;
     }
 

@@ -94,7 +94,7 @@ private:
     uint16_t silence_cnt_ = 0U;
     uint32_t noise_floor_ = 180U;
     uint16_t cooldown_frames_ = 0U;
-    int32_t  threshold_ = 4800; /* Tuned average L1 distance per frame over 12 MFCCs */
+    int32_t  threshold_ = 2300; /* Tuned average L1 distance per frame over 12 MFCCs */
 };
 
 /**

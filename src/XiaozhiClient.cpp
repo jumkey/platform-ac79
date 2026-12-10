@@ -637,6 +637,12 @@ void XiaozhiClient::poll(void)
     if (!ws_.isConnected()) {
         if (state_ == XZ_SPEAKING && tts_eof_) {
             if (!spk_busy_) {
+                listening_ = false;
+                auto_continued_ = false;
+                speech_frames_ = 0U;
+                if (tx_queue_ != nullptr) {
+                    xQueueReset(tx_queue_);
+                }
                 state_ = XZ_IDLE;
                 tts_eof_ = false;
                 Serial.println("[XZ] state -> IDLE");
@@ -646,6 +652,13 @@ void XiaozhiClient::poll(void)
         if (state_ != XZ_IDLE) {
             Serial.println("[XZ] WSS disconnected unexpectedly");
             disconnect();
+        } else if (listening_) {
+            listening_ = false;
+            auto_continued_ = false;
+            speech_frames_ = 0U;
+            if (tx_queue_ != nullptr) {
+                xQueueReset(tx_queue_);
+            }
         }
         return;
     }
@@ -677,6 +690,12 @@ void XiaozhiClient::poll(void)
             Serial.printf("[XZ] WSS peer closed (state=%s tx=%u rx=%u)\n",
                           stateName(), (unsigned)stats_.tx_frames, (unsigned)stats_.rx_frames);
             if (state_ == XZ_SPEAKING && tts_eof_) {
+                listening_ = false;
+                auto_continued_ = false;
+                speech_frames_ = 0U;
+                if (tx_queue_ != nullptr) {
+                    xQueueReset(tx_queue_);
+                }
                 ws_.close();
                 session_id_[0] = '\0';
             } else {
@@ -708,10 +727,16 @@ void XiaozhiClient::poll(void)
             playChime(1046U, 0U, 45U);
             delay(40);
             if (!startListening(false)) {
+                listening_ = false;
+                auto_continued_ = false;
+                speech_frames_ = 0U;
                 state_ = XZ_IDLE;
                 Serial.println("[XZ] auto-continue failed -> IDLE");
             }
         } else {
+            listening_ = false;
+            auto_continued_ = false;
+            speech_frames_ = 0U;
             state_ = XZ_IDLE;
             Serial.println("[XZ] state -> IDLE");
         }
