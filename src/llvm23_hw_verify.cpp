@@ -90,6 +90,7 @@ static __attribute__((noinline)) uint64_t raw_copex_##M(uint32_t lo, uint32_t hi
 }
 #endif
 
+#if defined(AC79_COPEX_USE_BUILTIN)
 RAW_COPEX_CASE(0)
 RAW_COPEX_CASE(1)
 RAW_COPEX_CASE(2)
@@ -110,6 +111,9 @@ RAW_COPEX_CASE(23)
 RAW_COPEX_CASE(24)
 RAW_COPEX_CASE(25)
 RAW_COPEX_CASE(26)
+#else
+RAW_COPEX_CASE(9)
+#endif
 
 /* ---------- Suite 4: VLA + 64-bit GPR64 register pressure (R7_R6 fix) ---------- */
 

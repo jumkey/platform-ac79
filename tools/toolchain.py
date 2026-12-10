@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """pi32v2-llvm toolchain resolver & auto-downloader (macOS / Linux / Windows).
 
-Default release: jumkey/pi32v2-llvm (pi32v2-23.1.7-1).
+Default release: jvitkauskas/pi32v2-llvm (pi32v2-23.1.7-2).
 Upstream layout:
   <root>/bin/clang(.exe), ld.lld(.exe), llvm-ar(.exe), llvm-objdump(.exe), ...
   <root>/lib/clang/<major>/lib/pi32v2/libclang_rt.builtins.a
@@ -24,13 +24,15 @@ import urllib.request
 import zipfile
 
 
-UPSTREAM_TAG = "pi32v2-23.1.7-1"
-UPSTREAM_VERSION = "23.1.7-1"
+UPSTREAM_TAG = "pi32v2-23.1.7-2"
+UPSTREAM_VERSION = "23.1.7-2"
+UPSTREAM_REPO = "jvitkauskas/pi32v2-llvm"
 UPSTREAM_BASE_URL = (
-    f"https://github.com/jumkey/pi32v2-llvm/releases/download/{UPSTREAM_TAG}"
+    f"https://github.com/{UPSTREAM_REPO}/releases/download/{UPSTREAM_TAG}"
 )
 
 PLATFORM_ARCHIVES = {
+    "linux-arm64": f"pi32v2-llvm-{UPSTREAM_VERSION}-linux-arm64.tar.xz",
     "linux-x64": f"pi32v2-llvm-{UPSTREAM_VERSION}-linux-x64.tar.xz",
     "macos-arm64": f"pi32v2-llvm-{UPSTREAM_VERSION}-macos-arm64.tar.xz",
     "macos-x64": f"pi32v2-llvm-{UPSTREAM_VERSION}-macos-x64.tar.xz",
@@ -57,6 +59,8 @@ def detect_host_platform() -> str:
         if is_x64:
             return "macos-x64"
     elif sys_name.startswith("linux"):
+        if is_arm64:
+            return "linux-arm64"
         if is_x64:
             return "linux-x64"
     elif sys_name in ("win32", "cygwin", "msys"):

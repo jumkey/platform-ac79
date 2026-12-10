@@ -8,7 +8,7 @@
 
 ## 核心特性（均已在小度 PCB 实机验证）
 
-- **原生 LLVM 23 `pi32v2` 工具链支持**：原生 PlatformIO SCons 管线 + `jumkey/pi32v2-llvm` Release 自动下载（支持 macOS / Linux / Windows、C++14、`.init_array`、`ld.lld` 与硬件 `copex` 扩展指令）。
+- **原生 LLVM 23 `pi32v2` 工具链支持**：原生 PlatformIO SCons 管线 + 上游 `jvitkauskas/pi32v2-llvm` Release 自动下载（支持 macOS / Linux / Windows、C++14、`.init_array` 与 `ld.lld`）。
 - **全双工小智 AI 语音助手（`src/XiaozhiClient.*`）**：
   - 完整兼容 `xiaozhi-esp32` WebSocket v1 协议（HTTPS OTA + WSS `hello`/JSON/Opus 二进制帧）。
   - 支持 **`realtime`（默认全双工实时打断）** / **`auto`（半双工 + AEC 辅助 KWS 唤醒打断）** / **`manual`（按键对讲）** 三种监听模式即时切换。
@@ -45,7 +45,7 @@
    - 安装 [PlatformIO Core (`pio`)](https://platformio.org/install/cli)（或 VS Code PlatformIO IDE 插件）。工程通过 `platformio.ini` 中的 `platform = symlink://platform/ac79` 加载本地 AC79 平台，并自动拉取 `lib_deps`（如 `ArduinoJson@^7`）。
    - **跨平台提示**：默认环境 `xiaodu_pcb` 使用 PlatformIO 原生 SCons `env.BuildProgram()` 管线（macOS / Linux / Windows 均可直接 `pio run` 编译并输出至 `.pio/build/xiaodu_pcb/`，同时提供 `tools/build.py` 供脱离 PlatformIO 单独构建）；Linux 刷机需将当前用户加入 `dialout` 组（或配置 `VID=0x4C4A` 的 `udev` 规则）；Windows 未开启开发者模式时可将 `platformio.ini` 中的 `symlink://platform/ac79` 改为 `file://platform/ac79`。
 2. **交叉编译工具链（自动下载）**：
-   - 首次运行 `pio run` 或 `python3 tools/build.py` 时，由 `tools/toolchain.py` 自动按系统架构下载并缓存预编译包 `jumkey/pi32v2-llvm`（`pi32v2-23.1.7-1`，支持 `macos-arm64` / `macos-x64` / `linux-x64` / `windows-x64`）；离线环境可通过环境变量 `LLVM23_DIR` 或 `platformio.ini` 的 `custom_llvm23_dir` 指向已解压的同构 Release 目录。
+   - 首次运行 `pio run` 或 `python3 tools/build.py` 时，由 `tools/toolchain.py` 自动按系统架构下载并缓存上游预编译包 `jvitkauskas/pi32v2-llvm`（`pi32v2-23.1.7-2`，支持 `macos-arm64` / `macos-x64` / `linux-x64` / `linux-arm64` / `windows-x64`）；离线环境可通过环境变量 `LLVM23_DIR` 或 `platformio.ini` 的 `custom_llvm23_dir` 指向已解压的同构 Release 目录。
 3. **第三方 SDK 最小抽取（不入库，上游协议 Apache-2.0）**：
    - 本项目基于杰理官方 [`fw-AC79_AIoT_SDK`](https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK) 的 `release/AC79NN_SDK_V1.2.0` 分支（实测对应 commit：`0617f4cc09685332aaf1104893718291c54ee5bb`）。拉取并执行抽取脚本即可生成 `third_party/ac79_min/`：
      ```sh
